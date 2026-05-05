@@ -210,10 +210,13 @@ def _run_iproute_link(command, device, namespace=None, **kwargs):
     try:
         with get_iproute(namespace) as ip:
             idx = get_link_id(device, namespace)
-            return ip.link(command, index=idx, **kwargs)
+            result = ip.link(command, index=idx, **kwargs)
+            # pyroute2 0.7+ returns the kernel acknowledgment as a non-serializable object.
+            # Drop it since callers do not use the return value.
+            return [r for r in result if r.get('event') != 'NLMSG_ERROR'] or None
     except netlink.NetlinkError as e:
         _translate_ip_device_exception(e, device, namespace)
-        raise
+        raise OSError(e.code, os.strerror(e.code)) from None
     except OSError as e:
         if e.errno == errno.ENOENT:
             raise NetworkNamespaceNotFound(netns_name=namespace)
